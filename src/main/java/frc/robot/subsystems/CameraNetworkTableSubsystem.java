@@ -6,9 +6,9 @@ package frc.robot.subsystems;
 
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 
-public class ExampleSparkSubsystem extends SubsystemBase {
-  /** Creates a new ExampleSparkSubsystem. */
-  public ExampleSparkSubsystem() {}
+public class CameraNetworkTableSubsystem extends SubsystemBase {
+  /** Creates a new CameraNetworkTableSubsystem. */
+  public CameraNetworkTableSubsystem() {}
 
   @Override
   public void periodic() {

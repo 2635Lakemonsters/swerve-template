@@ -5,8 +5,12 @@
 package frc.robot;
 
 import com.pathplanner.lib.auto.AutoBuilder;
-import frc.robot.Constants.OperatorConstants;
+import com.pathplanner.lib.auto.NamedCommands;
+import frc.robot.commands.Autos;
+import frc.robot.commands.VisionAutoCommand;
 import frc.robot.subsystems.DrivetrainSubsystem;
+import frc.robot.subsystems.ObjectTrackerSubsystem;
+import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.Joystick;
 import edu.wpi.first.wpilibj.smartdashboard.SendableChooser;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
@@ -14,7 +18,6 @@ import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.Commands;
 import edu.wpi.first.wpilibj2.command.InstantCommand;
 import edu.wpi.first.wpilibj2.command.SequentialCommandGroup;
-import edu.wpi.first.wpilibj2.command.button.CommandXboxController;
 import edu.wpi.first.wpilibj2.command.button.JoystickButton;
 import edu.wpi.first.wpilibj2.command.button.Trigger;
 
@@ -25,10 +28,6 @@ import edu.wpi.first.wpilibj2.command.button.Trigger;
  * subsystems, commands, and trigger mappings) should be declared here.
  */
 public class RobotContainer {
-
-  // Replace with CommandPS4Controller or CommandJoystick if needed
-  private final CommandXboxController m_driverController =
-      new CommandXboxController(OperatorConstants.kDriverControllerPort);
   // Joysticks
   private final SendableChooser<Command> autoChooser;
   public static Joystick rightJoystick = new Joystick(Constants.RIGHT_JOYSTICK_CHANNEL);
@@ -36,20 +35,30 @@ public class RobotContainer {
 
   // Subsystem
   private static DrivetrainSubsystem m_drivetrainSubsystem = new DrivetrainSubsystem();
-
-
+  private static ObjectTrackerSubsystem m_objectTrackerSubsystem =
+      new ObjectTrackerSubsystem("shripFront");
 
   //Cmds
-
-  
+  private static Command m_visionAutoCommand =
+      Autos.visionAuto(m_drivetrainSubsystem, m_objectTrackerSubsystem);
 
   /** The container for the robot. Contains subsystems, OI devices, and commands. */
   public RobotContainer() {
     m_drivetrainSubsystem.setDefaultCommand(
-        m_drivetrainSubsystem.run(m_drivetrainSubsystem::driveWithJoysticks));
+        m_drivetrainSubsystem.run(() -> {
+          if (DriverStation.isTeleopEnabled()) {
+            m_drivetrainSubsystem.driveWithJoysticks();
+          } else {
+            m_drivetrainSubsystem.stopMotors();
+          }
+        }));
 
     if (AutoBuilder.isConfigured()) {
+      NamedCommands.registerCommand(
+          "Vision Approach", Autos.visionAuto(m_drivetrainSubsystem, m_objectTrackerSubsystem));
       autoChooser = AutoBuilder.buildAutoChooser();
+      autoChooser.addOption(
+          "AprilTag Approach", Autos.visionAuto(m_drivetrainSubsystem, m_objectTrackerSubsystem));
     } else {
       autoChooser = new SendableChooser<>();
       autoChooser.setDefaultOption("PathPlanner unavailable", Commands.none());
@@ -70,12 +79,17 @@ public class RobotContainer {
    * joysticks}.
    */
   private void configureBindings() {
-    //Left Joystick
-    Trigger shoot = new JoystickButton(leftJoystick, 1);
-
     //Right Joystick
-    Trigger intakeIn = new JoystickButton(rightJoystick, 1);
+    Trigger visionAutoButton = new JoystickButton(rightJoystick, 7);
     Trigger swerveResetButton = new JoystickButton(rightJoystick, 9);
+
+    visionAutoButton
+        .and(DriverStation::isTeleopEnabled)
+        .and(AutoBuilder::isConfigured)
+        .and(() -> m_objectTrackerSubsystem.getFreshAprilTagTranslation()
+            .filter(target -> m_visionAutoCommand.isScheduled() || VisionAutoCommand.isInRange(target))
+            .isPresent())
+        .whileTrue(m_visionAutoCommand);
 
     swerveResetButton.onTrue(
         new SequentialCommandGroup(
